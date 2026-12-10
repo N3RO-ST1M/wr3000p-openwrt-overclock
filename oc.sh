@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Manual, temporary CPU test. No install, service, autoload or VPN changes.
 set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 BASE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
 KO="$BASE/mt7981_oc_hold.ko"

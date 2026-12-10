@@ -1,35 +1,47 @@
-# ФОРК НА РАБОТУ ДРУГОГО АВТОРА, СПЕЦИАЛЬНО ДЛЯ РОУТЕРОВ CUDY WR3000P.
-Содержание скрипта оставил неизменным, как и основные команды. Изменил лишь строки отвечающие за совместимость с WR3000P.
+# ФОРК НА РАБОТУ ДРУГОГО АВТОРА (РАЗГОН ПРОЦЕССОРА НА CUDY WR3000S), ДОБАВЛЕНА ВОЗМОЖНОСТЬ РАЗГОНА ДЛЯ РОУТЕРОВ CUDY WR3000P.
+Содержание скрипта оставил неизменным, как и основные команды. Изменил лишь строки отвечающие за совместимость с WR3000P и возможность автозапуска при старте системы через планировщик CRON.
 Беспокоиться о проблемах из за с принудительной совместимостью не стоит, так как у WR3000s и WR3000p совершенно одинаковые процессоры.
+ОЧЕНЬ ВАЖНО! Прежде чем пихать скрипт в автозагрузку CRON задачи - убедитесь, что ваш роутер успешно работает на выбранной частоте. Например, я тестировал свой WR3000P более месяца с частотой 1640мгц и он без проблем и без ошибок работал на ней. После чего я уже слегка переделал скрипт, чтобы дать возможность запихать его в автозапуск после старта роутера. По умолчанию, автором оригинального скрипта, задумано так, что скрипт работает лишь до перезагрузки.
 
-# WR3000P: runtime CPU overclocking without flashing BL2
+# ИНСТРУКЦИЯ ПО ЗАПИХИВАНИЮ НА WR3000P:
+1. Для удобства нужно разместить файлы скрипта в постоянной памяти роутера. Например, создать папку OC а папке etc и положить туда файлы mt7981_oc_hold.ko и oc.sh.
+   Для реализации этой задачи можно подключиться к роутеру по SSH (`ssh root@192.168.1.1` или ваш IP-адрес шлюза) и создай рабочий каталог `/etc/OC` командой ```sh mkdir -p /etc/OC
+   После чего скопировать оба файла через scp командой scp oc.sh mt7981_oc_hold.ko root@192.168.1.1:/etc/OC/ ИЛИ, пойти по простому пути, а именно установить File Manager, создать папку в удобном интерфейсе и кинуть туда эти два файла ручками - быстро, удобно, и визуально понятно. File Manager можно найти в стандартном репозитории OWRT во вкладке Software. 
 
-Source code for an experimental MT7981 overclocking script and kernel module. Changes the CPU clock at runtime, without modifying BL2, flash partitions, Device Tree, voltage or VPN settings. No autostart.
+2. После того, как скопировали файлы, необходимо дать права файлу запуска. Для этого в терминале выполняем команду chmod +x /etc/OC/oc.sh
 
-Only WR3000P v1 ubootmod with OpenWrt 25.12.5 r33051-f5dae5ece4, kernel 6.12.94 and ABI 5a6c1f71be683ae9980b15d3ce73e24d is supported. The script refuses other builds.
+3. Всё! Можем управлять разгоном роутера вбивая следующие команды в терминале:
 
-## Commands
 
-After building, place oc.sh and the matching mt7981_oc_hold.ko together in /tmp/wr3000p-oc. Run over SSH as root:
+sh /etc/OC/oc.sh check       # проверка совместимости и контрольных сумм скрипта
+sh /etc/OC/oc.sh 1400        # разгон до 1400 мгц
+sh /etc/OC/oc.sh 1500        # разгон до 1500 мгц
+sh /etc/OC/oc.sh 1640        # разгон до 1640 мгц
+sh /etc/OC/oc.sh status      # проверка статуса состояния, температур и прочая информация
+sh /etc/OC/oc.sh 1300        # возвращение к базовой частоте в 1300 мгц
 
-```sh
-cd /tmp/wr3000p-oc
-sh ./oc.sh check       # compatibility and module checksum
-sh ./oc.sh 1400        # request 1400 MHz
-sh ./oc.sh 1500        # custom frequency example
-sh ./oc.sh status      # state, temperature and available memory
-sh ./oc.sh 1300        # return to stock and verify registers
-```
+для установки своей собственной частоты, вы можете подставить любое числовое значение после sh /etc/OC/oc.sh
+однако, превышать 1640 - не рекомендую. Многочисленные тесты показали, что именно эта частота сочетает в себе неплохую прибавку к производительности, стабильность и не существенный прирост температур на процессоре.
 
-Accepts integer frequencies from 1301 to 2000 MHz. Above 1700 MHz is not recommended and requires --risk. The optional second argument sets a return timer, for example sh ./oc.sh 1640 120. Without it, the timer is disabled.
+4. Чтобы добавить запуск скрипта автоматически, после перезагрузки роутера, необходимо создать задачу в CRON. Для этого необходимо сходить по пути /etc/crontabs/root и добавить в файл root следующую строку с помощью того же File Manager:
 
-With a stock BL2, reboot restores 1300 MHz and clears /tmp. This package does not undo an overclock previously written into BL2.
+* * * * * [ "$(awk '{print int($1)}' /proc/uptime)" -ge 60 ] && [ "$(awk '{print int($1)}' /proc/uptime)" -lt 120 ] && /bin/sh -c 'cd /etc/OC && /bin/sh ./oc.sh 1640 0' >>/tmp/oc-cron.log 2>&1
 
-Entry requires a temperature below 70 °C. The module returns to stock at 74 °C, on sensor/register errors, timer expiry or normal unload. The script refuses to replace another tool's loaded module.
+либо, сделать это через терминал командой:
+printf '* * * * * [ "$(awk '\''{print int(\$1)}'\'' /proc/uptime)" -ge 60 ] && [ "$(awk '\''{print int(\$1)}'\'' /proc/uptime)" -lt 120 ] && /bin/sh -c '\''cd /etc/OC && /bin/sh ./oc.sh 1640 0'\'' >>/tmp/oc-cron.log 2>&1\n' >> /etc/crontabs/root
 
-## Use at your own risk
+после чего перезапустить cron:
+/etc/init.d/cron restart
 
-The custom-frequency build has not been tested on hardware. A complete CPU freeze can prevent rollback and require a power cycle. Hardware damage and data loss are possible. Do not run during firmware flashing or updates.
+Обязательно убедитесь, что строка записалась корректно (начинается ровно с * * * * *) с помощью команды: tail -n 1 /etc/crontabs/root
 
-This repository contains source only, without prebuilt .ko files or archives. [Building](source/BUILD.md) requires the exact kernel build. Update the module SHA in oc.sh after your own build, without bypassing compatibility checks. License: [GPL-2.0-only](LICENSE).
+Я не знаю почему терминал криво отрабатывает, но он несколько раз криво проглатывал команду запуска, по итогу, лично я, банально редактировал планировщик cron, через file manager, как и предложил в начале. Поэтому, выбирайте удобный для себя способ и проверяйте его.
 
+5. Проверить работоспособность после перезагрузки можно командами:
+cat /tmp/oc-cron.log
+sh /etc/OC/oc.sh status
+
+
+# П.С.
+Скрипт работает на OWRT 25. И скорее всего не будет работать на других версиях, так как автор зашил четкую сверку и совместимость по vermagic и версии ядра системы. Для этого необходимо пересобрать mt7981_oc_hold.ko под новое ядро (в SDK/исходниках под целевую версию OpenWrt и ядро) и положить новый .ko в /etc/OC/
+А так же обновить SHA сумму в oc.sh, чтобы наладить совместимость основного файла и скрипта запуска.
